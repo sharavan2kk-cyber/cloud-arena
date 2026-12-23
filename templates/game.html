@@ -2,33 +2,52 @@
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Cloud Arena</title><link rel="manifest" href="/static/manifest.json">
 <style>
-body{font-family:Arial;background:#0f172a;color:#f8fafc;margin:0;padding:12px;text-align:center}
-.wrap{max-width:480px;margin:0 auto}.hdr{display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px}
-.hdr a{color:#f87171;text-decoration:none;font-weight:bold}.badge{background:#1e293b;color:#38bdf8;padding:4px 8px;border-radius:6px;font-size:11px;margin-bottom:8px;display:inline-block}
+body{font-family:Arial;background:#0f172a;color:#f8fafc;margin:0;padding:10px;text-align:center}
+.wrap{max-width:480px;margin:0 auto}.hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px}
+.hdr a{color:#f87171;text-decoration:none;font-weight:bold}.badge{background:#1e293b;color:#38bdf8;padding:4px 10px;border-radius:6px;font-size:11px;margin-bottom:6px;display:inline-block}
+.stats{display:flex;justify-content:space-around;background:#1e293b;padding:6px;border-radius:8px;margin-bottom:8px;font-size:12px}
 canvas{background:#1e293b;border:2px solid #38bdf8;border-radius:10px;width:100%;max-width:440px;touch-action:manipulation}
-.btn{background:#0284c7;color:#fff;border:none;padding:11px 20px;border-radius:8px;font-size:15px;font-weight:bold;margin-top:8px;cursor:pointer}
-.board{background:#1e293b;border-radius:10px;padding:12px;margin-top:14px;text-align:left}.board h3{margin:0 0 8px 0;color:#38bdf8;font-size:15px}
-.row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #334155;font-size:14px}
+.controls{display:flex;gap:8px;justify-content:center;margin-top:8px}
+.btn{background:#0284c7;color:#fff;border:none;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:bold;cursor:pointer}
+.btn-sec{background:#334155}
+.board{background:#1e293b;border-radius:10px;padding:12px;margin-top:12px;text-align:left}.board h3{margin:0 0 8px 0;color:#38bdf8;font-size:14px}
+.row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #334155;font-size:13px}
 </style><script>if("serviceWorker"in navigator)navigator.serviceWorker.register("/static/sw.js")</script></head>
 <body><div class="wrap">
-<div class="hdr"><span>Player: <strong>{{ gamer_tag }}</strong></span><a href="/logout">Logout</a></div>
-<div class="badge">DB: {{ db_mode }} &bull; S3 Replays: {{ "Active" if s3_enabled else "Ready" }}</div><br>
-<canvas id="c" width="400" height="220"></canvas><br>
-<button class="btn" id="startBtn" onclick="startGame()">Tap / Jump to Start</button>
-<p style="font-size:13px;color:#94a3b8;margin:6px 0">Tap screen or press Space to jump over firewalls!</p>
+<div class="hdr"><span>Player: <strong>{{ gamer_tag }}</strong></span><div><button class="btn btn-sec" style="padding:4px 8px;font-size:11px;margin:0" onclick="toggleMute()" id="muteBtn">Sound: ON</button> <a href="/logout" style="margin-left:8px">Logout</a></div></div>
+<div class="badge">DB: {{ db_mode }} &bull; S3 Replays: {{ 'Active' if s3_enabled else 'Ready' }}</div>
+<div class="stats"><span>Level: <strong id="lvl">1</strong></span><span>Coins: <strong id="coins">0</strong></span><span>Shield: <strong id="shd">OFF</strong></span></div>
+<canvas id="c" width="400" height="220"></canvas>
+<div class="controls"><button class="btn" id="startBtn" onclick="startGame()">Tap / Jump to Start</button></div>
+<p style="font-size:12px;color:#94a3b8;margin:6px 0">Tap or Space to jump &bull; Collect Gold Coins (+10) & Cyan Shields!</p>
 <div class="board"><h3>Global Leaderboard (Top 10)</h3><div id="lb">Loading...</div></div>
 </div><script>
-const c=document.getElementById("c"),ctx=c.getContext("2d");let py=170,vy=0,obs=[],score=0,alive=false,frame=0;
-function jump(){if(!alive){startGame();return}if(py>=170)vy=-11.5}
+const c=document.getElementById("c"),ctx=c.getContext("2d"),ac=new (window.AudioContext||window.webkitAudioContext)();
+let py=170,vy=0,obs=[],items=[],score=0,coins=0,shield=false,alive=false,frame=0,muted=false;
+function beep(freq,dur,type="sine"){if(muted)return;try{if(ac.state==="suspended")ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(0.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+dur);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+dur)}catch(e){}}
+function toggleMute(){muted=!muted;document.getElementById("muteBtn").innerText=muted?"Sound: OFF":"Sound: ON"}
+function jump(){if(!alive){startGame();return}if(py>=170){vy=-11.8;beep(440,0.12,"square")}}
 c.addEventListener("pointerdown",jump);document.addEventListener("keydown",e=>{if(e.code==="Space")jump()});
-function startGame(){py=170;vy=0;obs=[];score=0;frame=0;alive=true;document.getElementById("startBtn").style.display="none";loop()}
-function loop(){if(!alive)return;frame++;score=Math.floor(frame/5);ctx.clearRect(0,0,400,220);ctx.fillStyle="#334155";ctx.fillRect(0,200,400,20);
-vy+=0.65;py+=vy;if(py>170){py=170;vy=0}ctx.fillStyle="#38bdf8";ctx.fillRect(45,py,28,30);
-if(frame%75===0)obs.push({x:400,w:20,h:28+Math.random()*18});ctx.fillStyle="#f43f5e";
-for(let i=obs.length-1;i>=0;i--){obs[i].x-=(4.5+score*0.01);ctx.fillRect(obs[i].x,200-obs[i].h,obs[i].w,obs[i].h);
-if(45<obs[i].x+obs[i].w&&73>obs[i].x&&py+30>200-obs[i].h){gameOver();return}if(obs[i].x+obs[i].w<0)obs.splice(i,1)}
-ctx.fillStyle="#f8fafc";ctx.font="bold 16px Arial";ctx.fillText("Score: "+score,14,26);requestAnimationFrame(loop)}
-function gameOver(){alive=false;const b=document.getElementById("startBtn");b.style.display="inline-block";b.innerText="Play Again (Score: "+score+")";
+function startGame(){py=170;vy=0;obs=[];items=[];score=0;coins=0;shield=false;frame=0;alive=true;updateHUD();document.getElementById("startBtn").style.display="none";beep(520,0.15);loop()}
+function updateHUD(){document.getElementById("lvl").innerText=Math.min(5,1+Math.floor(score/150));document.getElementById("coins").innerText=coins;document.getElementById("shd").innerText=shield?"ACTIVE":"OFF"}
+function loop(){if(!alive)return;frame++;score=Math.floor(frame/5)+coins*10;const lvl=Math.min(5,1+Math.floor(score/150));updateHUD();
+ctx.fillStyle=lvl>=3?"#172554":(lvl===2?"#1e1b4b":"#1e293b");ctx.fillRect(0,0,400,220);
+ctx.fillStyle="#334155";ctx.fillRect(0,200,400,20);
+vy+=0.65;py+=vy;if(py>170){py=170;vy=0}
+ctx.fillStyle="#38bdf8";ctx.fillRect(45,py,28,30);
+if(shield){ctx.strokeStyle="#22d3ee";ctx.lineWidth=3;ctx.strokeRect(41,py-4,36,38)}
+const spd=4.5+lvl*0.7;
+if(frame%Math.max(48,78-lvl*5)===0)obs.push({x:400,w:20,h:26+Math.random()*20});
+if(frame%95===0)items.push({x:400,y:120+Math.random()*40,t:Math.random()<0.25?"shield":"coin"});
+ctx.fillStyle="#f43f5e";
+for(let i=obs.length-1;i>=0;i--){obs[i].x-=spd;ctx.fillRect(obs[i].x,200-obs[i].h,obs[i].w,obs[i].h);
+if(45<obs[i].x+obs[i].w&&73>obs[i].x&&py+30>200-obs[i].h){if(shield){shield=false;obs.splice(i,1);beep(220,0.2,"sawtooth");updateHUD();continue}gameOver();return}
+if(obs[i].x+obs[i].w<0)obs.splice(i,1)}
+for(let i=items.length-1;i>=0;i--){items[i].x-=spd;ctx.fillStyle=items[i].t==="shield"?"#22d3ee":"#facc15";ctx.beginPath();ctx.arc(items[i].x,items[i].y,8,0,Math.PI*2);ctx.fill();
+if(Math.abs(59-items[i].x)<22&&Math.abs((py+15)-items[i].y)<22){if(items[i].t==="shield"){shield=true;beep(780,0.2)}else{coins++;beep(880,0.1)}items.splice(i,1);continue}
+if(items[i].x<0)items.splice(i,1)}
+ctx.fillStyle="#f8fafc";ctx.font="bold 15px Arial";ctx.fillText("Score: "+score,14,24);requestAnimationFrame(loop)}
+function gameOver(){alive=false;beep(150,0.35,"sawtooth");const b=document.getElementById("startBtn");b.style.display="inline-block";b.innerText="Play Again (Score: "+score+")";
 fetch("/api/score",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({score:score})}).then(r=>r.json()).then(()=>loadBoard())}
 function loadBoard(){fetch("/api/leaderboard").then(r=>r.json()).then(rows=>{
 document.getElementById("lb").innerHTML=rows.map((r,i)=>`<div class="row"><span>#${i+1} ${r.gamer_tag}</span><strong>${r.best_score}</strong></div>`).join("")||"No scores yet"})}
